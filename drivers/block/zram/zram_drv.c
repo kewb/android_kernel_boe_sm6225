@@ -2452,9 +2452,8 @@ static int zram_add(void)
 		blk_queue_max_write_zeroes_sectors(zram->disk->queue, UINT_MAX);
 
 	blk_queue_flag_set(QUEUE_FLAG_STABLE_WRITES, zram->disk->queue);
-	device_add_disk(NULL, zram->disk, zram_disk_attr_groups);
-
 	comp_algorithm_set(zram, ZRAM_PRIMARY_COMP, default_compressor);
+	device_add_disk(NULL, zram->disk, zram_disk_attr_groups);
 
 	zram_debugfs_register(zram);
 	pr_info("Added device: %s\n", zram->disk->disk_name);
