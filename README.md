@@ -11,7 +11,7 @@ with its full upstream history and a small set of device commits on top.
 | Kernel | GKI `android13-5.15`, KMI generation 8, Linux 5.15 |
 | Boot | boot header v4, `init_boot` + `vendor_boot`, Virtual A/B |
 | Stock | Android 14, vendor build `049` |
-| Build system | Kleaf (Bazel) |
+| Build system | Kleaf (Bazel), Clang/LLVM `r450784e` |
 
 This tree builds the **GKI kernel** (`Image` for `boot`) and the GKI modules that ship in
 `system_dlkm` (zram, zsmalloc and the rest). The Qualcomm vendor modules (display, touch,
@@ -50,7 +50,8 @@ git fetch upstream android13-5.15-2026-12
 
 The kernel builds with Kleaf from the `kernel` branch of
 [android_manifest](https://github.com/kewb/android_manifest). That manifest pins every
-project to Google's build 16965219 except `common`, which is this repository.
+project to the commits Google's `kernel/superproject` records for
+`common-android13-5.15-2026-12`, except `common`, which is this repository.
 
 ```sh
 mkdir kernel && cd kernel
@@ -58,6 +59,9 @@ repo init -u https://github.com/kewb/android_manifest -b kernel
 repo sync -c -j8
 tools/bazel run //common:kernel_aarch64_dist -- --dist_dir=out/dist
 ```
+
+The kernel is built with Clang/LLVM only (`LLVM=1` in `build.config.common`, clang
+`r450784e` from `build.config.constants`); GCC is not supported for GKI.
 
 `out/dist` then holds `Image` and the GKI modules. Before you flash a
 kernel built this way, check it against the stock KMI (`k1-gate1.sh` in
