@@ -1,150 +1,92 @@
-# How do I submit patches to Android Common Kernels
+# Kernel source: onn. 11 Tablet Pro (SM6225)
 
-1. BEST: Make all of your changes to upstream Linux. If appropriate, backport to the stable releases.
-   These patches will be merged automatically in the corresponding common kernels. If the patch is already
-   in upstream Linux, post a backport of the patch that conforms to the patch requirements below.
-   - Do not send patches upstream that contain only symbol exports. To be considered for upstream Linux,
-additions of `EXPORT_SYMBOL_GPL()` require an in-tree modular driver that uses the symbol -- so include
-the new driver or changes to an existing driver in the same patchset as the export.
-   - When sending patches upstream, the commit message must contain a clear case for why the patch
-is needed and beneficial to the community. Enabling out-of-tree drivers or functionality is not
-not a persuasive case.
+Kernel source for the **onn. 11 Tablet Pro**: the Android Common Kernel `android13-5.15` (GKI),
+with its full upstream history and a small set of device commits on top.
 
-2. LESS GOOD: Develop your patches out-of-tree (from an upstream Linux point-of-view). Unless these are
-   fixing an Android-specific bug, these are very unlikely to be accepted unless they have been
-   coordinated with kernel-team@android.com. If you want to proceed, post a patch that conforms to the
-   patch requirements below.
+| | |
+|---|---|
+| Device | onn. 11 Tablet Pro (Walmart), BOE `100146660` |
+| Codename | `onn11TabletPro` |
+| SoC | Qualcomm SM6225 (`khaje`, platform `bengal`), Adreno 610 |
+| Kernel | GKI `android13-5.15`, KMI generation 8, Linux 5.15 |
+| Boot | boot header v4, `init_boot` + `vendor_boot`, Virtual A/B |
+| Stock | Android 14, vendor build `049` |
+| Build system | Kleaf (Bazel) |
 
-# Common Kernel patch requirements
+This tree builds the **GKI kernel** (`Image` for `boot`) and the GKI modules that ship in
+`system_dlkm` (zram, zsmalloc and the rest). The Qualcomm vendor modules (display, touch,
+charger, audio and so on) are not in this tree: they come from the stock `vendor_boot` and
+`vendor_dlkm`, and load against this kernel because it keeps the GKI KMI.
 
-- All patches must conform to the Linux kernel coding standards and pass `scripts/checkpatch.pl`
-- Patches shall not break gki_defconfig or allmodconfig builds for arm, arm64, x86, x86_64 architectures
-(see  https://source.android.com/setup/build/building-kernels)
-- If the patch is not merged from an upstream branch, the subject must be tagged with the type of patch:
-`UPSTREAM:`, `BACKPORT:`, `FROMGIT:`, `FROMLIST:`, or `ANDROID:`.
-- All patches must have a `Change-Id:` tag (see https://gerrit-review.googlesource.com/Documentation/user-changeid.html)
-- If an Android bug has been assigned, there must be a `Bug:` tag.
-- All patches must have a `Signed-off-by:` tag by the author and the submitter
+## Upstream
 
-Additional requirements are listed below based on patch type
+| | |
+|---|---|
+| Upstream | <https://android.googlesource.com/kernel/common> |
+| Upstream branches | `android13-5.15-2026-09`, `android13-5.15-2026-12` (mirrored here unchanged) |
+| Device branch | `lineage-23.2` (default) |
 
-## Requirements for backports from mainline Linux: `UPSTREAM:`, `BACKPORT:`
+This is not a GitHub fork. The device branch keeps Google's history as is and takes upstream
+updates as `Merge branch 'android13-5.15-…'` / `Merge tag 'ASB-…'` commits, never as rebases.
+The `android13-5.15-*` branches are plain copies of upstream and carry no device commits.
 
-- If the patch is a cherry-pick from Linux mainline with no changes at all
-    - tag the patch subject with `UPSTREAM:`.
-    - add upstream commit information with a `(cherry picked from commit ...)` line
-    - Example:
-        - if the upstream commit message is
-```
-        important patch from upstream
-
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-```
->- then Joe Smith would upload the patch for the common kernel as
-```
-        UPSTREAM: important patch from upstream
-
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-
-        Bug: 135791357
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        (cherry picked from commit c31e73121f4c1ec41143423ac6ce3ce6dafdcec1)
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
+```sh
+git remote add upstream https://android.googlesource.com/kernel/common
+git fetch upstream android13-5.15-2026-12
 ```
 
-- If the patch requires any changes from the upstream version, tag the patch with `BACKPORT:`
-instead of `UPSTREAM:`.
-    - use the same tags as `UPSTREAM:`
-    - add comments about the changes under the `(cherry picked from commit ...)` line
-    - Example:
-```
-        BACKPORT: important patch from upstream
+## Changes on top of upstream
 
-        This is the detailed description of the important patch
+| Area | Commits | Why |
+|---|---|---|
+| zram | `UPSTREAM:` / `BACKPORT:` of mainline zram multi-compression (recompression, `recomp_algorithm`, `recompress`, `algo=` parameter) and the follow-up fixes | keep hot pages in lz4 and recompress idle pages with zstd |
+| zsmalloc | `zs_lookup_class_index()` (from the mainline backport) and its entry in `abi_gki_aarch64_qcom` | zram recompression calls it; listing it keeps the export in the GKI symbol list |
+| `gki_defconfig` | `CONFIG_LRU_GEN_ENABLED`, `CONFIG_ZRAM_DEF_COMP_LZ4`, `CONFIG_ZRAM_MULTI_COMP` | MGLRU on from boot; lz4 by default; zram multi-compression. Only `zram.ko` and the defaults change, not the KMI |
+| kheaders | `kheaders: Dereference Bazel sandbox symlinks` | under Kleaf, `CONFIG_IKHEADERS` archived symlinks into the build sandbox instead of the headers |
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
+`git log --no-merges upstream/android13-5.15-2026-12..lineage-23.2` lists them all.
 
-        Bug: 135791357
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        (cherry picked from commit c31e73121f4c1ec41143423ac6ce3ce6dafdcec1)
-        [joe: Resolved minor conflict in drivers/foo/bar.c ]
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
+## Build
 
-## Requirements for other backports: `FROMGIT:`, `FROMLIST:`,
+The kernel builds with Kleaf from the `kernel` branch of
+[android_manifest](https://github.com/kewb/android_manifest). That manifest pins every
+project to Google's build 16965219 except `common`, which is this repository.
 
-- If the patch has been merged into an upstream maintainer tree, but has not yet
-been merged into Linux mainline
-    - tag the patch subject with `FROMGIT:`
-    - add info on where the patch came from as `(cherry picked from commit <sha1> <repo> <branch>)`. This
-must be a stable maintainer branch (not rebased, so don't use `linux-next` for example).
-    - if changes were required, use `BACKPORT: FROMGIT:`
-    - Example:
-        - if the commit message in the maintainer tree is
-```
-        important patch from upstream
-
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-```
->- then Joe Smith would upload the patch for the common kernel as
-```
-        FROMGIT: important patch from upstream
-
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-
-        Bug: 135791357
-        (cherry picked from commit 878a2fd9de10b03d11d2f622250285c7e63deace
-         https://git.kernel.org/pub/scm/linux/kernel/git/foo/bar.git test-branch)
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
+```sh
+mkdir kernel && cd kernel
+repo init -u https://github.com/kewb/android_manifest -b kernel
+repo sync -c -j8
+tools/bazel run //common:kernel_aarch64_dist -- --dist_dir=out/dist
 ```
 
+`out/dist` then holds `Image` and the GKI modules. Before you flash a
+kernel built this way, check it against the stock KMI (`k1-gate1.sh` in
+[onn11tabletpro_firmware_tools](https://github.com/kewb/onn11tabletpro_firmware_tools)):
+a kernel that breaks the KMI leaves the stock vendor modules unable to load, and the device
+will not boot.
 
-- If the patch has been submitted to LKML, but not accepted into any maintainer tree
-    - tag the patch subject with `FROMLIST:`
-    - add a `Link:` tag with a link to the submittal on lore.kernel.org
-    - add a `Bug:` tag with the Android bug (required for patches not accepted into
-a maintainer tree)
-    - if changes were required, use `BACKPORT: FROMLIST:`
-    - Example:
-```
-        FROMLIST: important patch from upstream
+For a LineageOS build, stage the result into `device/boe/onn11TabletPro-kernel` as the
+device tree's README describes.
 
-        This is the detailed description of the important patch
+## Part of the onn11TabletPro project
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
+| Repository | Branch | Contents |
+|---|---|---|
+| [android_manifest](https://github.com/kewb/android_manifest) | `main`, `kernel`, `lineage-23.2`, `twrp-14.1` | manifests and project overview |
+| [android_device_boe_onn11tabletpro](https://github.com/kewb/android_device_boe_onn11tabletpro) | `lineage-23.2`, `twrp-14.1` | device tree |
+| [android_vendor_boe_onn11tabletpro](https://github.com/kewb/android_vendor_boe_onn11tabletpro) | `lineage-23.2` | proprietary vendor files |
+| **android_kernel_boe_sm6225** | `lineage-23.2` | this repository |
+| [onn11tabletpro_firmware_tools](https://github.com/kewb/onn11tabletpro_firmware_tools) | `main` | host tools for stock firmware, partitions and boot images |
 
-        Bug: 135791357
-        Link: https://lore.kernel.org/lkml/20190619171517.GA17557@someone.com/
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
+## Contributing
 
-## Requirements for Android-specific patches: `ANDROID:`
+Commits follow the Android Common Kernel tags: `UPSTREAM:`, `BACKPORT:`, `FROMGIT:`,
+`FROMLIST:` and `ANDROID:` for patches from upstream Linux or Android, and `onn11:` for
+device-only changes. Each commit carries a `Signed-off-by:` line. Google's full patch
+requirements are in upstream's
+[README.md](https://android.googlesource.com/kernel/common/+/refs/heads/android13-5.15/README.md),
+which this file replaces.
 
-- If the patch is fixing a bug to Android-specific code
-    - tag the patch subject with `ANDROID:`
-    - add a `Fixes:` tag that cites the patch with the bug
-    - Example:
-```
-        ANDROID: fix android-specific bug in foobar.c
+## License
 
-        This is the detailed description of the important fix
-
-        Fixes: 1234abcd2468 ("foobar: add cool feature")
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
-
-- If the patch is a new feature
-    - tag the patch subject with `ANDROID:`
-    - add a `Bug:` tag with the Android bug (required for android-specific features)
-
+GPL-2.0, like the Linux kernel. See `COPYING` and `LICENSES/`.
