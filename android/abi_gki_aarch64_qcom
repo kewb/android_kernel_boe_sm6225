@@ -2816,3 +2816,4 @@
   xsk_tx_release
   xsk_uses_need_wakeup
   zap_vma_ptes
+  zs_lookup_class_index
